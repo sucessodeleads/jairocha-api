@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpService } from '@nestjs/axios';
-import { catchError, firstValueFrom, of } from 'rxjs';
+import { catchError, firstValueFrom, of, retry, timer } from 'rxjs';
+import { isAxiosError } from 'axios';
 import { plainToInstance } from 'class-transformer';
 import { ImovelSmartResponseDto } from './dto/imovel-smart-response.dto';
 import { ImovelSmartRequestDto } from './dto/imovel-smart-request.dto';
@@ -47,6 +48,20 @@ export class SmartApiService {
           filtro: JSON.stringify(params),
         },
       }).pipe(
+        retry({
+          count: 2,
+          delay: (error: unknown, tentativa) => {
+            if (!isAxiosError(error)) throw error;
+            const status = error.response?.status;
+            const falhaTemporaria = status === 502 || status === 503 || status === 504
+              || ['ECONNRESET', 'ETIMEDOUT', 'ECONNABORTED', 'EAI_AGAIN'].includes(error.code ?? '')
+              || (error.code === 'ERR_BAD_RESPONSE' && error.message === 'stream has been aborted');
+            if (!falhaTemporaria) throw error;
+
+            this.logger.warn(`Consulta ao CRM interrompida. Nova tentativa (${tentativa}/2).`);
+            return timer(tentativa * 1000);
+          },
+        }),
         catchError(error => {
           if (error.response?.status === 404) {
             this.logger.log('Nenhum imóvel encontrado na Smart API (404)');
