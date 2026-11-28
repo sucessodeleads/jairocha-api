@@ -8,6 +8,11 @@ import { ImovelSmartResponseDto } from './dto/imovel-smart-response.dto';
 import { ImovelSmartRequestDto } from './dto/imovel-smart-request.dto';
 import { TipoImovelId } from './enums/imovel.enum';
 
+function respostaInterrompida(error: unknown): boolean {
+  return isAxiosError(error) && error.code === 'ERR_BAD_RESPONSE'
+    && error.message === 'stream has been aborted';
+}
+
 @Injectable()
 export class SmartApiService {
   private readonly logger = new Logger(SmartApiService.name);
@@ -42,6 +47,21 @@ export class SmartApiService {
 
     this.logger.log(`Filtros para busca na Smart API: ${JSON.stringify({ ...params, token: '[redacted]' })}`);
     
+    try {
+      return await this.consultarImoveis(params);
+    } catch (error) {
+      if (quantidadeImoveis <= 1 || !respostaInterrompida(error)) throw error;
+      this.logger.warn('CRM interrompeu o envio. Consultando imóveis por página.');
+      return this.consultarImoveisPaginados(params, quantidadeImoveis);
+    }
+  }
+
+  private async consultarImoveis(params: ImovelSmartRequestDto & {
+    paginado?: boolean;
+    startpag?: number;
+    pagAtual?: number;
+    qtdTotal?: number;
+  }): Promise<ImovelSmartResponseDto[]> {
     const response = await firstValueFrom(
       this.httpService.get<{ imoveis: any[] }>(this.apiUrlSmart, {
         params: {
@@ -55,7 +75,7 @@ export class SmartApiService {
             const status = error.response?.status;
             const falhaTemporaria = status === 502 || status === 503 || status === 504
               || ['ECONNRESET', 'ETIMEDOUT', 'ECONNABORTED', 'EAI_AGAIN'].includes(error.code ?? '')
-              || (error.code === 'ERR_BAD_RESPONSE' && error.message === 'stream has been aborted');
+              || respostaInterrompida(error);
             if (!falhaTemporaria) throw error;
 
             this.logger.warn(`Consulta ao CRM interrompida. Nova tentativa (${tentativa}/2).`);
@@ -74,6 +94,54 @@ export class SmartApiService {
     
     if (!Array.isArray(response.data?.imoveis)) throw new Error('Resposta inválida do CRM.');
     return response.data.imoveis;
+  }
+
+  private async consultarImoveisPaginados(
+    params: ImovelSmartRequestDto,
+    limite: number,
+  ): Promise<ImovelSmartResponseDto[]> {
+    const { data } = await firstValueFrom(this.httpService.get<{ total: number }>(
+      this.apiUrlSmart.replace('listarImoveisFiltro', 'totalImoveisFiltro'),
+      { params: { filtro: JSON.stringify(params) } },
+    ));
+    if (!Number.isSafeInteger(data.total) || data.total < 0) {
+      throw new Error('CRM retornou um total inválido de imóveis.');
+    }
+
+    const quantidade = Math.min(data.total, limite);
+    const imoveis: ImovelSmartResponseDto[] = [];
+    const ids = new Set<number>();
+    let tamanhoPagina = Math.min(8, quantidade);
+    let pagina = 1;
+
+    while (imoveis.length < quantidade) {
+      const tamanho = Math.min(tamanhoPagina, quantidade - imoveis.length);
+      let lote: ImovelSmartResponseDto[];
+      try {
+        lote = await this.consultarImoveis({
+          ...params,
+          quantidadeImoveis: tamanho,
+          paginado: true,
+          startpag: imoveis.length,
+          pagAtual: pagina,
+          qtdTotal: data.total,
+        });
+      } catch (error) {
+        if (tamanho === 1 || !respostaInterrompida(error)) throw error;
+        tamanhoPagina = Math.floor(tamanho / 2);
+        continue;
+      }
+
+      if (lote.length !== tamanho || lote.some(imovel => ids.has(imovel.id))) {
+        throw new Error('CRM retornou páginas incompletas ou repetidas.');
+      }
+      for (const imovel of lote) ids.add(imovel.id);
+      imoveis.push(...lote);
+      pagina++;
+    }
+
+    if (ids.size !== quantidade) throw new Error('CRM retornou imóveis duplicados na paginação.');
+    return imoveis;
   }
 
   private async fetchImoveisOne(token: string, codigos: string): Promise<any[]> {

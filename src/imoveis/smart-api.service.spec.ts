@@ -11,7 +11,7 @@ describe('Consulta de imóveis no CRM', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     consultar = jest.fn();
-    const http = { get: () => defer(() => consultar()) };
+    const http = { get: (url: string, config: unknown) => defer(() => consultar(url, config)) };
     service = new SmartApiService(http as unknown as HttpService, new ConfigService());
   });
 
@@ -28,6 +28,24 @@ describe('Consulta de imóveis no CRM', () => {
 
     await expect(resultado).resolves.toEqual(imoveis);
     expect(consultar).toHaveBeenCalledTimes(2);
+  });
+
+  it('recupera todas as páginas quando a resposta inteira é interrompida', async () => {
+    const imoveis = Array.from({ length: 10 }, (_, id) => ({ id: id + 1 }));
+    consultar.mockImplementation((url: string, config: { params: { filtro: string } }) => {
+      if (url.endsWith('totalImoveisFiltro')) return of({ data: { total: imoveis.length } });
+      const filtro = JSON.parse(config.params.filtro);
+      if (!filtro.paginado) {
+        return throwError(() => new AxiosError('stream has been aborted', 'ERR_BAD_RESPONSE'));
+      }
+      return of({ data: { imoveis: imoveis.slice(filtro.startpag, filtro.startpag + filtro.quantidadeImoveis) } });
+    });
+
+    const resultado = service.fetchImoveis('teste', 999);
+    await jest.advanceTimersByTimeAsync(3000);
+
+    await expect(resultado).resolves.toEqual(imoveis);
+    expect(consultar).toHaveBeenCalledTimes(6);
   });
 
   it('propaga erros permanentes sem repetir a chamada', async () => {
