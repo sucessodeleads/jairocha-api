@@ -16,6 +16,7 @@ export interface Imovel {
   destaque: string;
   destaquebanner: string;
   urlFotoDestaque: string;
+  urlFotoDestaqueMiniatura?: string;
   localizacao: string;
   complemento: string;
   descricao: string;

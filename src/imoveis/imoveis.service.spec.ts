@@ -4,7 +4,7 @@ import { SmartApiService } from './smart-api.service';
 describe('Catálogo em memória', () => {
   const row = {
     id: 7, codigoImovel: 'R7', codigoReferenciaImovel: 'R7', novos: true,
-    fotoImovelList: [{ url: '/foto.jpg', destaque: 1 }],
+    fotoImovelList: [{ url: '/foto.jpg', urlThumbnail: '/miniatura.jpg', destaque: 1 }],
   };
   const listarImoveisSmart = jest.fn();
   let service: ImoveisService;
@@ -19,6 +19,7 @@ describe('Catálogo em memória', () => {
     const [rows, detail] = await Promise.all([service.findAll(), service.findOneById('7')]);
     expect(detail).toEqual(rows[0]);
     expect(detail?.urlFotoDestaque).toBe('/foto.jpg');
+    expect(detail?.urlFotoDestaqueMiniatura).toBe('/miniatura.jpg');
     expect(listarImoveisSmart).toHaveBeenCalledTimes(1);
   });
 

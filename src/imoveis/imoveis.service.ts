@@ -142,49 +142,58 @@ export class ImoveisService {
   private mapCatalog(rows: ImovelSmartResponseDto[]): Imovel[] {
     return rows.filter(i => i.codigoImovel === i.codigoReferenciaImovel)
       .sort((a, b) => a.id - b.id)
-      .map(imovelSmart => ({
-        id: imovelSmart.id,
-        codigoReferenciaImovel: imovelSmart.codigoReferenciaImovel || '',
-        nomeImovel: imovelSmart.nomeImovel || '',
-        preco: imovelSmart.preco || 0,
-        precoLocacao: imovelSmart.precoLocacao || 0,
-        endereco: imovelSmart.endereco || '',
-        numero: imovelSmart.numero || '',
-        nquartos: imovelSmart.nquartos || '',
-        nsuites: imovelSmart.nsuites || '',
-        ngaragens: imovelSmart.ngaragens || '',
-        areaterreno: imovelSmart.areaterreno || '',
-        fotodestaque: imovelSmart.fotodestaque || 0,
-        destaque: imovelSmart.destaque || '0',
-        destaquebanner: imovelSmart.destaquebanner || '0',
-        localizacao: imovelSmart.localizacao || '',
-        complemento: imovelSmart.complemento || '',
-        descricao: imovelSmart.descricao || '',
-        tipoImovel: this.getTipoImovel(Number(imovelSmart.idTipoImovel) || 0, imovelSmart.tipoImovel || '', imovelSmart.categoria || ''),
-        nomeBairro: imovelSmart.nomeBairro || '',
-        nomeCidade: imovelSmart.nomeCidade || '',
-        siglaEstado: imovelSmart.siglaEstado || '',
-        nomeEstado: imovelSmart.nomeEstado || '',
-        dataCadastroImovel: imovelSmart.dataCadastroImovel || '',
-        atualizadoem: imovelSmart.atualizadoem || '',
-        dataAtualizacaoFotos: imovelSmart.dataAtualizacaoFotos || '',
-        fotoImovelList: (imovelSmart.fotoImovelList || []).map(foto => ({
-          nome: foto.nome || imovelSmart.nomeImovel || 'Imóvel',
-          url: foto.url || '',
-        })),
-        tourVirtual: imovelSmart.tourVirtual || '',
-        caracteristicasImovelList: imovelSmart.caracteristicasImovelList || [],
-        caracteristicasEmpreendimentoList: imovelSmart.caracteristicasEmpreendimentoList || [],
-        urlCustom: imovelSmart.urlCustom || '',
-        urlFotoDestaque: imovelSmart.urlFotoDestaque || imovelSmart.fotoImovelList?.find(f => Number(f.destaque) === 1)?.url || imovelSmart.fotoImovelList?.[0]?.url || '',
-        tipoPadraoImovel: imovelSmart.tipoPadraoImovel ? this.getTipoPadraoImovel(imovelSmart.tipoPadraoImovel || 0) : undefined,
-        paraVenda: imovelSmart.paraVenda,
-        paraLocacao: imovelSmart.paraLocacao,
-        novos: imovelSmart.novos,
-        usados: imovelSmart.usados,
-        estagioObra: imovelSmart.estagioObra,
-        situacaoEmpreendimento: imovelSmart.situacaoEmpreendimento,
-      }));
+      .map(imovelSmart => {
+        const fotos = imovelSmart.fotoImovelList ?? [];
+        const capa = imovelSmart.urlFotoDestaque;
+        const fotoDestaque = capa
+          ? fotos.find(foto => foto.url === capa)
+          : fotos.find(foto => Number(foto.destaque) === 1 && foto.url) ?? fotos.find(foto => foto.url);
+        const miniatura = fotoDestaque?.urlThumbnail?.trim() || fotoDestaque?.urlThumbnailMiddleHD?.trim();
+        return {
+          id: imovelSmart.id,
+          codigoReferenciaImovel: imovelSmart.codigoReferenciaImovel || '',
+          nomeImovel: imovelSmart.nomeImovel || '',
+          preco: imovelSmart.preco || 0,
+          precoLocacao: imovelSmart.precoLocacao || 0,
+          endereco: imovelSmart.endereco || '',
+          numero: imovelSmart.numero || '',
+          nquartos: imovelSmart.nquartos || '',
+          nsuites: imovelSmart.nsuites || '',
+          ngaragens: imovelSmart.ngaragens || '',
+          areaterreno: imovelSmart.areaterreno || '',
+          fotodestaque: imovelSmart.fotodestaque || 0,
+          destaque: imovelSmart.destaque || '0',
+          destaquebanner: imovelSmart.destaquebanner || '0',
+          localizacao: imovelSmart.localizacao || '',
+          complemento: imovelSmart.complemento || '',
+          descricao: imovelSmart.descricao || '',
+          tipoImovel: this.getTipoImovel(Number(imovelSmart.idTipoImovel) || 0, imovelSmart.tipoImovel || '', imovelSmart.categoria || ''),
+          nomeBairro: imovelSmart.nomeBairro || '',
+          nomeCidade: imovelSmart.nomeCidade || '',
+          siglaEstado: imovelSmart.siglaEstado || '',
+          nomeEstado: imovelSmart.nomeEstado || '',
+          dataCadastroImovel: imovelSmart.dataCadastroImovel || '',
+          atualizadoem: imovelSmart.atualizadoem || '',
+          dataAtualizacaoFotos: imovelSmart.dataAtualizacaoFotos || '',
+          fotoImovelList: (imovelSmart.fotoImovelList || []).map(foto => ({
+            nome: foto.nome || imovelSmart.nomeImovel || 'Imóvel',
+            url: foto.url || '',
+          })),
+          tourVirtual: imovelSmart.tourVirtual || '',
+          caracteristicasImovelList: imovelSmart.caracteristicasImovelList || [],
+          caracteristicasEmpreendimentoList: imovelSmart.caracteristicasEmpreendimentoList || [],
+          urlCustom: imovelSmart.urlCustom || '',
+          urlFotoDestaque: capa || fotoDestaque?.url || '',
+          ...(miniatura && { urlFotoDestaqueMiniatura: miniatura }),
+          tipoPadraoImovel: imovelSmart.tipoPadraoImovel ? this.getTipoPadraoImovel(imovelSmart.tipoPadraoImovel || 0) : undefined,
+          paraVenda: imovelSmart.paraVenda,
+          paraLocacao: imovelSmart.paraLocacao,
+          novos: imovelSmart.novos,
+          usados: imovelSmart.usados,
+          estagioObra: imovelSmart.estagioObra,
+          situacaoEmpreendimento: imovelSmart.situacaoEmpreendimento,
+        };
+      });
   }
 
   async findOneSmart(codigoReferenciaImovel: string): Promise<ImovelSmartResponseDto> {
